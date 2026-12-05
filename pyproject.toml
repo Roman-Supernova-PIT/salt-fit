@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "salt-fit"
+description = "SALT light-curve fits of Roman supernovae with sncosmo, one object per input file"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+dynamic = ["version"]
+dependencies = [
+    "astropy>=6.0",
+    "fsspec>=2024.2",
+    # sncosmo.fit_lc minimizes with iminuit, which sncosmo does not install itself.
+    "iminuit>=2.0",
+    "numpy>=1.26",
+    # astropy needs pandas to read the parquet files it wrote (their metadata).
+    "pandas>=2.0",
+    "pyarrow>=15",
+    "sncosmo>=2.11",
+]
+
+[project.optional-dependencies]
+# Reading and writing s3:// paths (the AWS jobs).
+aws = ["s3fs>=2024.2"]
+# salt-fit-plot (inspection by eye; not needed by the fit or on AWS).
+plot = ["matplotlib>=3.7"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "matplotlib>=3.7"]
+
+[project.scripts]
+salt-fit-run = "salt_fit.cli:main"
+salt-fit-plot = "salt_fit.plot:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools_scm]
+# The version comes from the git tag (vX.Y.Z); a clone without tags gets 0.0.0.
+fallback_version = "0.0.0"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+# These packages ship no type information.
+module = [
+    "astropy", "astropy.*", "fsspec", "fsspec.*", "matplotlib", "matplotlib.*",
+    "pyarrow", "pyarrow.*", "sncosmo", "sncosmo.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
