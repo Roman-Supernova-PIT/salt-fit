@@ -10,6 +10,7 @@ import sys
 from collections.abc import Mapping, Sequence
 
 from salt_fit import __version__
+from salt_fit.inputs import expand_inputs
 from salt_fit.settings import FitSettings
 
 # AWS Batch gives each child of an array job its index in this variable.
@@ -26,7 +27,17 @@ def build_parser() -> argparse.ArgumentParser:
             "when it does not."
         ),
     )
-    parser.add_argument("lightcurves", nargs="+", help="light-curve files (local or s3://)")
+    parser.add_argument("lightcurves", nargs="*", help="light-curve files (local or s3://)")
+    parser.add_argument(
+        "--file-list",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "a file naming one light-curve file per line (any name; local or s3://); "
+            "may be given more than once and mixed with files"
+        ),
+    )
     parser.add_argument(
         "--out",
         required=True,
@@ -124,10 +135,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         settings = settings_from(args)
         shard_index = shard_index_from(args.shard_index, os.environ)
+        paths = expand_inputs(args.lightcurves, args.file_list)
         from salt_fit.run import run_shard
 
-        summary = run_shard(args.lightcurves, args.out, settings, shard_index, args.n_shards)
-    except ValueError as error:
+        summary = run_shard(paths, args.out, settings, shard_index, args.n_shards)
+    except (ValueError, OSError) as error:  # bad arguments, or a list file that cannot be read
         print(f"salt-fit-run: error: {error}", file=sys.stderr)
         return 2
     print(json.dumps({"output": summary.output, "n_files": summary.n_files, **summary.statuses}))

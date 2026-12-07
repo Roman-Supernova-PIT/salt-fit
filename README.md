@@ -16,9 +16,15 @@ pip install -e ".[dev]"        # add the "aws" extra to read and write s3:// pat
 
 ```bash
 salt-fit-run lightcurves/*.parquet --out fits.parquet
-python -m salt_fit lightcurves/*.parquet --out fits.parquet     # the same
+salt-fit-run --file-list objects.lst --out fits.parquet         # a file list, one path per line
+python -m salt_fit lightcurves/*.parquet --out fits.parquet     # the same as salt-fit-run
 salt-fit-run --help                                             # every option
 ```
+
+The inputs are light-curve files, file lists (`--file-list`, which may be given more than once), or both. A file
+list may have any name; it names one light-curve file per line, blank lines and lines starting with `#` are ignored,
+and a relative path is read relative to the list's folder. Both may be local or `s3://`. A file named twice,
+directly or through a list, is refused.
 
 ## Input: one parquet file per object
 

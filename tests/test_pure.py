@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -197,3 +198,78 @@ def test_plot_names_and_captions() -> None:
     assert output_name(empty_row("a.parquet", FAILED, "x"), 3) == "row00003.png"
     assert "status=failed" in caption(row)
     assert "no file" in caption(row)
+
+
+# Inputs: light-curve files and file lists
+
+
+def test_a_file_list_names_light_curves_relative_to_itself() -> None:
+    from salt_fit.inputs import parse_list
+
+    text = "# run 7\n\na.parquet\n  sub/b.parquet  \n/abs/c.parquet\ns3://other/d.parquet\n"
+    assert parse_list(text, "/data/lists/run7.lst") == [
+        "/data/lists/a.parquet",
+        "/data/lists/sub/b.parquet",
+        "/abs/c.parquet",
+        "s3://other/d.parquet",
+    ]
+    assert parse_list("a.parquet\n", "s3://bucket/salt_input/objects") == [
+        "s3://bucket/salt_input/a.parquet"
+    ]
+
+
+def test_an_empty_file_list_is_refused() -> None:
+    from salt_fit.inputs import parse_list
+
+    with pytest.raises(ValueError, match="names no light-curve files"):
+        parse_list("# only a comment\n\n", "run.lst")
+
+
+def test_files_and_file_lists_can_be_mixed() -> None:
+    from salt_fit.inputs import expand_inputs
+
+    lists = {"s3://b/run": "x.parquet\ny.parquet\n"}
+    got = expand_inputs(["one.parquet"], ["s3://b/run"], read=lists.__getitem__)
+    assert got == ["one.parquet", "s3://b/x.parquet", "s3://b/y.parquet"]
+
+
+def test_no_files_and_no_list_is_refused() -> None:
+    from salt_fit.inputs import expand_inputs
+
+    with pytest.raises(ValueError, match="no light-curve files"):
+        expand_inputs([], [], read=lambda path: "")
+
+
+def test_a_file_both_given_and_listed_is_refused_once_expanded() -> None:
+    from salt_fit.inputs import expand_inputs
+
+    paths = expand_inputs(["a.parquet"], ["l"], read=lambda path: "a.parquet\n")
+    with pytest.raises(ValueError, match="more than once"):
+        files_of_shard(paths, 0, 1)
+
+
+def test_the_command_line_takes_several_file_lists() -> None:
+    args = build_parser().parse_args(
+        ["--file-list", "a.lst", "--file-list", "s3://b/c", "--out", "o.parquet"]
+    )
+    assert (args.lightcurves, args.file_list) == ([], ["a.lst", "s3://b/c"])
+
+
+def test_a_local_file_list_is_read(tmp_path: Path) -> None:
+    from salt_fit.inputs import expand_inputs
+
+    (tmp_path / "objects").write_text("a.parquet\nb.parquet\n")
+    assert expand_inputs([], [str(tmp_path / "objects")]) == [
+        str(tmp_path / "a.parquet"),
+        str(tmp_path / "b.parquet"),
+    ]
+
+
+def test_a_missing_file_list_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from salt_fit.cli import main
+
+    missing = str(tmp_path / "missing.lst")
+    assert main(["--file-list", missing, "--out", str(tmp_path / "o.parquet")]) == 2
+    assert "missing.lst" in capsys.readouterr().err

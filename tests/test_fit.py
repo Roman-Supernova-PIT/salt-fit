@@ -159,3 +159,16 @@ def test_the_plot_command_writes_one_png_per_readable_object(tmp_path: Path) -> 
     # The bad file has no data to plot, so the command reports one plot missing.
     assert plot_main([str(fits), "--out-dir", str(tmp_path / "plots")]) == 1
     assert [path.name for path in (tmp_path / "plots").iterdir()] == ["sim1.png"]
+
+
+def test_the_command_reads_a_file_list(tmp_path: Path) -> None:
+    for name, seed in (("sim1", 1), ("sim2", 2)):
+        table = simulated_table(TRUTH, seed=seed)
+        table.meta["name"] = name
+        table.write(tmp_path / f"{name}.parquet", format="parquet")
+    (tmp_path / "objects.lst").write_text("# two objects\nsim1.parquet\nsim2.parquet\n")
+    out = tmp_path / "fits.parquet"
+    assert main(["--file-list", str(tmp_path / "objects.lst"), "--out", str(out)]) == 0
+    rows = pq.read_table(out).to_pylist()
+    assert sorted(row["object_id"] for row in rows) == ["sim1", "sim2"]
+    assert all(row["status"] == "ok" for row in rows)
